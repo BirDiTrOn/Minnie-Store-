@@ -30,3 +30,6 @@ Customers can order inside Telegram.
 4. Open your new bot in Telegram and send `/start`.
 
 Orders from the bot appear in your admin chat like website orders (with the ✅ / ❌ buttons), and the customer is told in the bot when you confirm or deliver. The payment QR uploaded in admin (or the payment link for that price) is sent to the customer.
+
+### Shop bot look
+In `/admin` → Settings → **Shop bot welcome message** you can write the welcome text and upload a photo. With no text it shows your game price list. Customers get a menu under the chat: Game Top-Ups, My Orders, Support and Open Store.

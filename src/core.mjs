@@ -139,6 +139,8 @@ function clean(input) {
     closeHour: Math.round(num(s.closeHour, 1, 24, 23)),
     khrRate: Math.round(num(s.khrRate, 1, 100000, 4100)),
     qrAccountName: str(s.qrAccountName, 60),
+    botWelcome: String(s.botWelcome ?? "").replace(/\r/g, "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim().slice(0, 900),
+    botImage: imgUrl(s.botImage),   // photo on the Telegram shop bot welcome message
     qrImage: imgUrl(s.qrImage),   // your own payment QR, shown in the pay pop-up
     texts: {},
   };
@@ -344,6 +346,28 @@ async function shopNotify(custId, code, status) {
 }
 const shopIsRbx = (g, f) => f.roblox === true || (f.roblox !== false && /roblox|robux/i.test(g.name + " " + g.id + " " + f.label));
 const shopKb = (rows) => ({ inline_keyboard: rows });
+/* bottom menu that stays on the customer's keyboard, like a shop app */
+const SB_BTN = { shop: "🎮 Game Top-Ups", orders: "📦 My Orders", support: "💬 Support", app: "🛍 Open Store" };
+const shopMenu = (origin) => ({ keyboard: [[{ text: SB_BTN.shop }], [{ text: SB_BTN.orders }, { text: SB_BTN.support }], [/^https:\/\//.test(origin) ? { text: SB_BTN.app, web_app: { url: origin } } : { text: SB_BTN.app }]], resize_keyboard: true, is_persistent: true });
+/* welcome text: your own words from admin, or the price list of every game */
+function shopWelcomeText(cfg) {
+  if (cfg.settings.botWelcome) return cfg.settings.botWelcome;
+  const lines = [];
+  cfg.games.filter((g) => !g.hidden).slice(0, 4).forEach((g) => {
+    lines.push("🎮 " + g.name);
+    g.packs.slice(0, 8).forEach((p) => lines.push("👉 " + p.name + "  💵 $" + Number(p.usd).toFixed(2)));
+    lines.push("");
+  });
+  return "សូមស្វាគមន៍មកកាន់ " + cfg.settings.storeName + " 💖\n\n" + lines.join("\n").trim() + "\n\nចុចប៊ូតុងខាងក្រោម ដើម្បីបញ្ជាទិញ 👇";
+}
+async function shopWelcome(chat, cfg, origin) {
+  const text = shopWelcomeText(cfg).slice(0, 4000), markup = shopMenu(origin);
+  if (cfg.settings.botImage && text.length <= 1000) {
+    const r = await shopCall("sendPhoto", { chat_id: chat, photo: origin + cfg.settings.botImage, caption: text, reply_markup: markup });
+    if (r.sent) return r;
+  }
+  return shopCall("sendMessage", { chat_id: chat, text, reply_markup: markup });
+}
 const shopHome = (cfg) => shopKb(cfg.games.filter((g) => !g.hidden).map((g) => [{ text: g.name + (g.soldOut || (typeof g.stock === "number" && g.stock <= 0) ? " · អស់ស្តុក" : ""), callback_data: "g:" + g.id }]).concat([[{ text: "📦 តាមដានការបញ្ជាទិញ", callback_data: "t:" }]]));
 function shopOrigin(req, url) {
   const host = req.headers.get("x-forwarded-host") || url.host, proto = (req.headers.get("x-forwarded-proto") || url.protocol.replace(":", "")).split(",")[0];
@@ -460,8 +484,11 @@ async function shopUpdate(up, origin) {
     return;
   }
   const text = str(msg && msg.text, 200);
-  if (/^\/(start|menu|shop)\b/i.test(text)) { await kvSet("bot:" + chat, {}); return shopCall("sendMessage", { chat_id: chat, text: "សូមស្វាគមន៍មកកាន់ " + cfg.settings.storeName + " 💖\nសូមជ្រើសរើសហ្គេម៖", reply_markup: shopHome(cfg) }); }
-  if (/^\/(orders|track)\b/i.test(text)) return track();
+  if (/^\/(start|menu)\b/i.test(text)) { await kvSet("bot:" + chat, {}); return shopWelcome(chat, cfg, origin); }
+  if (/^\/shop\b/i.test(text) || text === SB_BTN.shop) { await kvSet("bot:" + chat, {}); return shopCall("sendMessage", { chat_id: chat, text: "🎮 សូមជ្រើសរើសហ្គេម៖", reply_markup: shopHome(cfg) }); }
+  if (/^\/(orders|track)\b/i.test(text) || text === SB_BTN.orders) return track();
+  if (text === SB_BTN.support) { const u = cfg.settings.supportTelegram || cfg.settings.telegram; return shopCall("sendMessage", { chat_id: chat, text: "💬 ត្រូវការជំនួយ? ទាក់ទងអ្នកគ្រប់គ្រងរបស់យើង", reply_markup: u ? shopKb([[{ text: "💬 Chat with support", url: "https://t.me/" + u }]]) : undefined }); }
+  if (text === SB_BTN.app) return shopCall("sendMessage", { chat_id: chat, text: "🛍 " + cfg.settings.storeName, reply_markup: shopKb([[{ text: "🛍 Open store", url: origin }]]) });
   const st = await kvGet("bot:" + chat);
   if (st && st.s === "field" && text) {
     const g = cfg.games.find((x) => x.id === st.g), f = g && g.fields[st.i];
@@ -479,7 +506,7 @@ async function shopUpdate(up, origin) {
     st.v[f.key] = val; st.i += 1; await kvSet("bot:" + chat, st);
     return shopAsk(chat, cfg, st);
   }
-  return shopCall("sendMessage", { chat_id: chat, text: "ចុច /start ដើម្បីបញ្ជាទិញ 🛒", reply_markup: shopHome(cfg) });
+  return shopCall("sendMessage", { chat_id: chat, text: "ចុច /start ដើម្បីបញ្ជាទិញ 🛒", reply_markup: shopMenu(origin) });
 }
 const seen = new Map();   // best-effort rate limit + duplicate guard (per server instance)
 function throttled(key, limit, ms) {

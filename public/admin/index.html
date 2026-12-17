@@ -164,6 +164,13 @@ input[type=color]{padding:2px;height:42px;width:64px}
         <p class="hint" style="margin:0">Orders show <b>⏳ PENDING</b> first. When a customer presses "I have paid", the message gets <b>✅ Payment received</b> and <b>❌ Not received</b> buttons. Tap one in Telegram and the message changes to <b>PAID: COMPLETE</b> or <b>NOT RECEIVED</b>. Press "Turn on" once (and again if you change your domain).</p>
       </div>
       <div class="card stack" style="margin-top:14px">
+        <b style="font-size:15px">Shop bot welcome message</b>
+        <p class="hint" style="margin:0">What customers see when they open the shop bot, with the menu buttons under it. Leave the text empty to show your game price list automatically. The photo is optional (keep the text under 1000 characters if you add one).</p>
+        <label>Welcome text<textarea id="s_botWelcome" rows="7" maxlength="900" placeholder="Example:&#10;New month! Buy Robux 🎁&#10;👉 80 Robux 💵 $1.00&#10;👉 400 Robux 💵 $5.00"></textarea></label>
+        <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><img id="bwPrev" alt="" style="width:130px;height:130px;object-fit:cover;border:1px solid var(--line);border-radius:12px" hidden><div class="stack" style="gap:8px"><button class="btn small" id="bwUp" type="button">Upload welcome photo</button><button class="btn small danger" id="bwRm" type="button" hidden>Remove photo</button></div></div>
+        <input type="file" id="bwFile" accept="image/*" hidden>
+      </div>
+      <div class="card stack" style="margin-top:14px">
         <b style="font-size:15px">Telegram shop bot</b>
         <p class="hint" style="margin:0">A second bot that customers chat with to order inside Telegram: they pick a game and pack, enter their details, get your payment QR and press "I have paid". You still get the order in your admin chat with the ✅ / ❌ buttons, and the customer is told in the bot when you confirm or deliver. Create the bot with @BotFather, add its token in Vercel as <b>SHOP_BOT_TOKEN</b>, redeploy, then press the button once.</p>
         <div><button class="btn ghost small" id="shopHook" type="button">Turn on the shop bot</button></div>
@@ -343,7 +350,7 @@ $("addGame").addEventListener("click",function(){
 });
 
 /* ---------- settings ---------- */
-var SKEYS=["storeName","telegram","supportTelegram","openHour","closeHour","khrRate"];
+var SKEYS=["storeName","telegram","supportTelegram","botWelcome","openHour","closeHour","khrRate"];
 function renderSettings(){
   SKEYS.forEach(function(k){$("s_"+k).value=cfg.settings[k]==null?"":cfg.settings[k]});
   renderQr();
@@ -434,7 +441,11 @@ function renderQrImg(){var u=cfg.settings.qrImage||"";$("qrPrev").hidden=!u;if(u
 $("qrUp").addEventListener("click",function(){$("qrFile").click()});
 $("qrFile").addEventListener("change",function(){pickAndUpload($("qrFile"),900).then(function(u){cfg.settings.qrImage=u;setDirty(true);renderQrImg();toast("QR uploaded. Press Save.")}).catch(function(e){if(e.message!=="none")toast(e.message,true)})});
 $("qrRm").addEventListener("click",function(){cfg.settings.qrImage="";setDirty(true);renderQrImg()});
-function renderQr(){renderQrImg();
+function renderBw(){var u=cfg.settings.botImage||"";$("bwPrev").hidden=!u;if(u)$("bwPrev").src=u;$("bwRm").hidden=!u;$("bwUp").textContent=u?"Replace welcome photo":"Upload welcome photo"}
+$("bwUp").addEventListener("click",function(){$("bwFile").click()});
+$("bwFile").addEventListener("change",function(){pickAndUpload($("bwFile"),1000).then(function(u){cfg.settings.botImage=u;setDirty(true);renderBw();toast("Photo uploaded. Press Save.")}).catch(function(e){if(e.message!=="none")toast(e.message,true)})});
+$("bwRm").addEventListener("click",function(){cfg.settings.botImage="";setDirty(true);renderBw()});
+function renderQr(){renderQrImg();renderBw();
   var box=$("qrList");box.textContent="";var prices=usedPrices();
   prices.forEach(function(k){box.appendChild(qrRow(k))});
   if(!prices.length)box.innerHTML='<p class="hint" style="margin:0">Add games with prices first.</p>';
